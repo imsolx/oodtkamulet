@@ -1,0 +1,135 @@
+<?php
+require_once '../config/database.php';
+require_once '../config/session.php';
+requireAdmin();
+
+$error = '';
+$success = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $name = trim($_POST['name'] ?? '');
+    $description = trim($_POST['description'] ?? '');
+    $price = floatval($_POST['price'] ?? 0);
+    $stock = intval($_POST['stock'] ?? 0);
+    $image = '';
+    
+    if (empty($name) || $price <= 0) {
+        $error = 'กรุณากรอกชื่อสินค้าและราคาให้ถูกต้อง';
+    } else {
+        // Handle image upload
+        if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
+            $uploadDir = '../assets/images/products/';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0777, true);
+            }
+            
+            $fileExtension = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+            $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+            
+            if (in_array($fileExtension, $allowedExtensions)) {
+                $fileName = uniqid() . '.' . $fileExtension;
+                $uploadPath = $uploadDir . $fileName;
+                
+                if (move_uploaded_file($_FILES['image']['tmp_name'], $uploadPath)) {
+                    $image = 'assets/images/products/' . $fileName;
+                }
+            }
+        }
+        
+        $conn = getDBConnection();
+        $stmt = $conn->prepare("INSERT INTO products (name, description, price, stock, image) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssdis", $name, $description, $price, $stock, $image);
+        
+        if ($stmt->execute()) {
+            $success = 'เพิ่มสินค้าสำเร็จ';
+            $_POST = []; // Clear form
+        } else {
+            $error = 'เกิดข้อผิดพลาดในการเพิ่มสินค้า';
+        }
+        
+        $stmt->close();
+        $conn->close();
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เพิ่มสินค้า - ระบบแอดมิน</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <?php include '../includes/navbar.php'; ?>
+
+    <section style="padding: 2rem 0;">
+        <div class="container">
+            <div style="margin-bottom: 2rem;">
+                <a href="products.php" class="btn btn-outline">
+                    <i class="fas fa-arrow-left"></i> กลับไปจัดการสินค้า
+                </a>
+            </div>
+
+            <div class="form-container">
+                <h2 class="form-title">
+                    <i class="fas fa-plus-circle"></i> เพิ่มสินค้าใหม่
+                </h2>
+                
+                <?php if ($error): ?>
+                    <div class="alert alert-error">
+                        <i class="fas fa-exclamation-circle"></i> <?php echo $error; ?>
+                    </div>
+                <?php endif; ?>
+                
+                <?php if ($success): ?>
+                    <div class="alert alert-success">
+                        <i class="fas fa-check-circle"></i> <?php echo $success; ?>
+                    </div>
+                <?php endif; ?>
+                
+                <form method="POST" enctype="multipart/form-data" id="productForm">
+                    <div class="form-group">
+                        <label for="name"><i class="fas fa-tag"></i> ชื่อสินค้า *</label>
+                        <input type="text" id="name" name="name" required value="<?php echo htmlspecialchars($_POST['name'] ?? ''); ?>">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="description"><i class="fas fa-align-left"></i> รายละเอียด</label>
+                        <textarea id="description" name="description" rows="5"><?php echo htmlspecialchars($_POST['description'] ?? ''); ?></textarea>
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div class="form-group">
+                            <label for="price"><i class="fas fa-money-bill-wave"></i> ราคา (บาท) *</label>
+                            <input type="number" id="price" name="price" step="0.01" min="0" required value="<?php echo htmlspecialchars($_POST['price'] ?? ''); ?>">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="stock"><i class="fas fa-box"></i> จำนวนคงเหลือ</label>
+                            <input type="number" id="stock" name="stock" min="0" value="<?php echo htmlspecialchars($_POST['stock'] ?? '0'); ?>">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="image"><i class="fas fa-image"></i> รูปภาพ</label>
+                        <input type="file" id="image" name="image" accept="image/*" onchange="previewImage(this, 'imagePreview')">
+                        <div style="margin-top: 1rem;">
+                            <img id="imagePreview" src="" alt="Preview" style="max-width: 300px; max-height: 300px; border-radius: 8px; display: none; border: 2px solid var(--gold-primary);">
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn" style="width: 100%;">
+                        <i class="fas fa-save"></i> บันทึกสินค้า
+                    </button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <?php include '../includes/footer.php'; ?>
+    <script src="../assets/js/main.js"></script>
+</body>
+</html>
+
